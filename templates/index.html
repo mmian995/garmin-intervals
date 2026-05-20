@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Garmin Intervals</title>
+  <style>
+    :root {
+      --blue:        #1D6FA4;
+      --blue-dark:   #155a87;
+      --blue-light:  #EBF5FF;
+      --dark:        #1A1A2E;
+      --gray:        #5A5A6E;
+      --bg:          #F0F4F8;
+      --card:        #FFFFFF;
+      --border:      #DCE3EB;
+      --recovery-bg: #FFF8EC;
+      --error:       #D32F2F;
+      --error-bg:    #FFEBEE;
+      --radius:      12px;
+      --shadow:      0 2px 12px rgba(0,0,0,0.09);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--dark);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ─── Views ─── */
+    .view { display: none; min-height: 100vh; }
+    .view.active { display: block; }
+    #view-login.active, #view-loading.active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ─── Login ─── */
+    #view-login { padding: 24px 16px; }
+
+    .login-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px 24px 28px;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .app-logo {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .app-logo .icon { font-size: 52px; line-height: 1; }
+    .app-logo h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--blue);
+      margin-top: 10px;
+    }
+    .app-logo p { font-size: 13px; color: var(--gray); margin-top: 5px; }
+
+    .form-group { margin-bottom: 18px; }
+    .form-group label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gray);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 7px;
+    }
+    .input-wrap { position: relative; }
+    .input-wrap input {
+      width: 100%;
+      padding: 13px 42px 13px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 16px;
+      background: var(--card);
+      color: var(--dark);
+      transition: border-color 0.2s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .input-wrap input:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
+    .input-wrap input::placeholder { color: #B0B8C4; }
+    .toggle-pw {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 18px;
+      color: var(--gray);
+      padding: 4px;
+      line-height: 1;
+    }
+
+    .mfa-toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: none;
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0;
+      margin-bottom: 14px;
+    }
+    .mfa-toggle-btn .arrow { font-size: 10px; transition: transform 0.2s; }
+    .mfa-toggle-btn.open .arrow { transform: rotate(90deg); }
+
+    .mfa-section { display: none; }
+    .mfa-section.open { display: block; }
+    .mfa-hint { font-size: 12px; color: var(--gray); margin-top: 6px; line-height: 1.5; }
+
+    /* ─── Buttons ─── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s, opacity 0.18s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-block { display: flex; width: 100%; padding: 14px; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--blue-dark); }
+
+    .btn-sm { padding: 9px 18px; font-size: 14px; }
+    .btn-pdf { background: var(--blue); color: #fff; }
+    .btn-pdf:hover:not(:disabled) { background: var(--blue-dark); }
+    .btn-excel { background: #1D7A45; color: #fff; }
+    .btn-excel:hover:not(:disabled) { background: #155c34; }
+
+    /* ─── Error box ─── */
+    .error-box {
+      display: none;
+      background: var(--error-bg);
+      border: 1px solid #FFCDD2;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 14px;
+      color: var(--error);
+      margin-top: 14px;
+      line-height: 1.45;
+    }
+    .error-box.show { display: block; }
+
+    /* ─── Loading ─── */
+    #view-loading { gap: 20px; }
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid var(--border);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-msg { font-size: 15px; color: var(--gray); }
+
+    /* ─── Activities ─── */
+    #view-activities { padding-bottom: 80px; }
+
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--blue);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+    }
+    .top-bar h2 { font-size: 17px; font-weight: 700; }
+    .btn-logout {
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-logout:hover { background: rgba(255,255,255,0.3); }
+
+    .ctrl-bar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 16px;
+    }
+    .select-all-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--blue);
+      flex-shrink: 0;
+    }
+    .act-total { font-size: 13px; color: var(--gray); }
+
+    /* ─── Activity item ─── */
+    .activity-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 13px;
+      padding: 14px 16px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .activity-item:hover { background: #F7FAFC; }
+    .activity-item.selected { background: var(--blue-light); }
+
+    .act-check {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, border-color 0.15s;
+      font-size: 13px;
+      font-weight: 700;
+      color: transparent;
+    }
+    .activity-item.selected .act-check {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+
+    .act-info { flex: 1; min-width: 0; }
+    .act-name {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .act-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+    }
+    .act-meta span {
+      font-size: 13px;
+      color: var(--gray);
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--blue-light);
+      color: var(--blue);
+      padding: 2px 7px;
+      border-radius: 20px;
+    }
+
+    /* ─── Bottom bar ─── */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 -3px 14px rgba(0,0,0,0.07);
+      z-index: 20;
+    }
+    .sel-count {
+      flex: 1;
+      font-size: 14px;
+      color: var(--gray);
+    }
+    .sel-count strong { color: var(--dark); }
+    .export-btns { display: flex; gap: 8px; }
+
+    /* ─── Info section ─── */
+    .info-toggle-wrap { margin-top: 18px; }
+    .info-toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: none;
+      color: var(--gray);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0;
+    }
+    .info-toggle-btn .arrow { font-size: 10px; transition: transform 0.2s; }
+    .info-toggle-btn.open .arrow { transform: rotate(90deg); }
+    .info-section {
+      display: none;
+      margin-top: 10px;
+      padding: 12px 14px;
+      background: var(--blue-light);
+      border-radius: 8px;
+      border-left: 3px solid var(--blue);
+    }
+    .info-section.open { display: block; }
+    .info-section p {
+      font-size: 13px;
+      color: var(--gray);
+      line-height: 1.55;
+      margin-bottom: 7px;
+    }
+    .info-section p:last-child { margin-bottom: 0; }
+
+    /* ─── Desktop tweaks ─── */
+    @media (min-width: 600px) {
+      .top-bar, .ctrl-bar, .bottom-bar { padding-left: 24px; padding-right: 24px; }
+      .activity-item { padding: 16px 24px; }
+      .activities-list { max-width: 760px; margin: 0 auto; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ LOGIN ═══════════════════════════════ -->
+<div id="view-login" class="view active">
+  <div class="login-card">
+    <div class="app-logo">
+      <div class="icon">🏃</div>
+      <h1>Garmin Intervals</h1>
+      <p>Esporta i tuoi dati di allenamento</p>
+    </div>
+
+    <div class="form-group">
+      <label>Email Garmin Connect</label>
+      <div class="input-wrap">
+        <input type="email" id="inp-email" placeholder="nome@esempio.com"
+               autocomplete="email" inputmode="email">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Password</label>
+      <div class="input-wrap">
+        <input type="password" id="inp-password" placeholder="••••••••"
+               autocomplete="current-password">
+        <button class="toggle-pw" onclick="togglePw()" type="button" aria-label="Mostra/nascondi password">👁</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Numero di attività da caricare</label>
+      <div class="input-wrap">
+        <input type="number" id="inp-count" value="20" min="1" max="200"
+               inputmode="numeric" style="padding-right:14px">
+      </div>
+    </div>
+
+    <button class="mfa-toggle-btn" id="mfa-toggle" onclick="toggleMfa()" type="button">
+      <span class="arrow">▶</span> Ho l'autenticazione a 2 fattori (MFA)
+    </button>
+
+    <div class="mfa-section" id="mfa-section">
+      <div class="form-group">
+        <label>Codice MFA</label>
+        <div class="input-wrap">
+          <input type="text" id="inp-mfa" placeholder="123456"
+                 autocomplete="one-time-code" inputmode="numeric" maxlength="8">
+        </div>
+        <p class="mfa-hint">Inserisci il codice dall'app Garmin o dall'authenticator <strong>prima</strong> di premere Accedi — scade in pochi secondi.</p>
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="btn-login" onclick="doLogin()">
+      Accedi
+    </button>
+
+    <div class="error-box" id="login-error"></div>
+
+    <div class="info-toggle-wrap">
+      <button class="info-toggle-btn" id="info-toggle" onclick="toggleInfo()" type="button">
+        <span class="arrow">▶</span> Come funziona?
+      </button>
+      <div class="info-section" id="info-section">
+        <p>Inserisci le tue credenziali <strong>Garmin Connect</strong> — le stesse che usi su connect.garmin.com o nell'app Garmin.</p>
+        <p>Nessuna registrazione. Il tuo account Garmin è il tuo login.</p>
+        <p>Le credenziali non vengono mai salvate. Vengono usate solo per connettersi a Garmin e poi scartate.</p>
+        <p>Dopo il login: seleziona una o più attività con gli intervalli, scegli PDF o Excel e scarica.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ LOADING ═══════════════════════════════ -->
+<div id="view-loading" class="view">
+  <div class="spinner"></div>
+  <div class="loading-msg" id="loading-msg">Caricamento…</div>
+</div>
+
+<!-- ═══════════════════════════════ ACTIVITIES ═══════════════════════════════ -->
+<div id="view-activities" class="view">
+  <div class="top-bar">
+    <h2>Seleziona attività</h2>
+    <button class="btn-logout" onclick="doLogout()">Esci</button>
+  </div>
+
+  <div class="ctrl-bar">
+    <label class="select-all-label">
+      <input type="checkbox" id="chk-all" onchange="toggleAll(this)">
+      Seleziona tutte
+    </label>
+    <span class="act-total" id="act-total"></span>
+  </div>
+
+  <div class="activities-list" id="activities-list"></div>
+
+  <div class="bottom-bar">
+    <div class="sel-count"><strong id="sel-count">0</strong> selezionate</div>
+    <div class="export-btns">
+      <button class="btn btn-sm btn-pdf" id="btn-pdf" onclick="doExport('pdf')" disabled>📄 PDF</button>
+      <button class="btn btn-sm btn-excel" id="btn-excel" onclick="doExport('excel')" disabled>📊 Excel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────
+  let activities = [];
+  let selected = new Set();
+
+  // ── View switching ─────────────────────────────────────────────────────
+  function showView(id, msg) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    if (id === 'view-loading' && msg) {
+      document.getElementById('loading-msg').textContent = msg;
+    }
+  }
+
+  // ── Login UI helpers ───────────────────────────────────────────────────
+  function togglePw() {
+    const inp = document.getElementById('inp-password');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  }
+
+  function toggleMfa() {
+    const sec = document.getElementById('mfa-section');
+    const btn = document.getElementById('mfa-toggle');
+    const open = sec.classList.toggle('open');
+    btn.classList.toggle('open', open);
+  }
+
+  function toggleInfo() {
+    const sec = document.getElementById('info-section');
+    const btn = document.getElementById('info-toggle');
+    const open = sec.classList.toggle('open');
+    btn.classList.toggle('open', open);
+  }
+
+  function showLoginError(msg) {
+    const el = document.getElementById('login-error');
+    el.textContent = msg;
+    el.classList.add('show');
+  }
+
+  function hideLoginError() {
+    document.getElementById('login-error').classList.remove('show');
+  }
+
+  // ── Login ──────────────────────────────────────────────────────────────
+  async function doLogin() {
+    const email    = document.getElementById('inp-email').value.trim();
+    const password = document.getElementById('inp-password').value;
+    const mfa_code = document.getElementById('inp-mfa').value.trim();
+    // Leggi inp-count PRIMA di nascondere il form, quando il DOM è certamente visibile
+    const actCount = Math.max(1, parseInt(document.getElementById('inp-count').value, 10) || 20);
+
+    if (!email || !password) {
+      showLoginError('Inserisci email e password.');
+      return;
+    }
+
+    hideLoginError();
+    const btn = document.getElementById('btn-login');
+    btn.disabled = true;
+    btn.textContent = 'Connessione…';
+    showView('view-loading', 'Connessione a Garmin Connect…');
+
+    try {
+      const res  = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, mfa_code })
+      });
+      const data = await res.json();
+
+      if (!data.ok) {
+        showView('view-login');
+        showLoginError(data.error || 'Errore di autenticazione.');
+        return;
+      }
+
+      await loadActivities(actCount);
+
+    } catch {
+      showView('view-login');
+      showLoginError('Errore di rete. Riprova.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Accedi';
+    }
+  }
+
+  // ── Activities ─────────────────────────────────────────────────────────
+  async function loadActivities(n) {
+    n = Math.max(1, parseInt(n, 10) || 20);
+    showView('view-loading', `Recupero ultime ${n} attività…`);
+    try {
+      const res  = await fetch(`/api/activities?n=${n}`);
+      const data = await res.json();
+
+      if (!data.ok) {
+        showView('view-login');
+        showLoginError(data.error || 'Errore nel recupero attività.');
+        return;
+      }
+
+      activities = data.activities;
+      selected   = new Set();
+      renderActivities();
+      showView('view-activities');
+
+    } catch {
+      showView('view-login');
+      showLoginError('Errore di rete. Riprova.');
+    }
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────
+  const TYPE_ICONS = {
+    running: '🏃', run: '🏃', track_running: '🏃', treadmill_running: '🏃',
+    cycling: '🚴', cycling_generic: '🚴', road_biking: '🚴', mountain_biking: '🚴', virtual_ride: '🚴',
+    swimming: '🏊', open_water_swimming: '🏊', pool_swimming: '🏊',
+    walking: '🚶', hiking: '🥾',
+    strength_training: '💪', fitness_equipment: '💪', weight_training: '💪',
+    yoga: '🧘', pilates: '🧘',
+    elliptical: '⚙️', cardio: '❤️‍🔥',
+  };
+
+  function getIcon(tipo) {
+    if (!tipo) return '⚡';
+    return TYPE_ICONS[tipo] || TYPE_ICONS[tipo.split('_')[0]] || '⚡';
+  }
+
+  function formatTipo(tipo) {
+    if (!tipo || tipo === 'unknown') return 'Attività';
+    return tipo.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderActivities() {
+    const list = document.getElementById('activities-list');
+    document.getElementById('act-total').textContent = `${activities.length} attività`;
+
+    if (!activities.length) {
+      list.innerHTML = '<div style="padding:40px 16px;text-align:center;color:var(--gray)">Nessuna attività trovata.</div>';
+      return;
+    }
+
+    list.innerHTML = activities.map(act => `
+      <div class="activity-item" id="item-${act.id}" onclick="toggleActivity(${act.id})">
+        <div class="act-check" id="chk-${act.id}">✓</div>
+        <div class="act-info">
+          <div class="act-name">${esc(act.nome)}</div>
+          <div class="act-meta">
+            <span>📅 ${esc(act.data)}</span>
+            <span>${getIcon(act.tipo)} <span class="badge">${esc(formatTipo(act.tipo))}</span></span>
+            ${act.distanza_km > 0 ? `<span>📍 ${act.distanza_km} km</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    updateUI();
+  }
+
+  // ── Selection ──────────────────────────────────────────────────────────
+  function toggleActivity(id) {
+    const item = document.getElementById(`item-${id}`);
+    if (selected.has(id)) {
+      selected.delete(id);
+      item?.classList.remove('selected');
+    } else {
+      selected.add(id);
+      item?.classList.add('selected');
+    }
+    updateUI();
+  }
+
+  function toggleAll(chk) {
+    if (chk.checked) {
+      activities.forEach(a => {
+        selected.add(a.id);
+        document.getElementById(`item-${a.id}`)?.classList.add('selected');
+      });
+    } else {
+      selected.clear();
+      document.querySelectorAll('.activity-item').forEach(el => el.classList.remove('selected'));
+    }
+    updateUI();
+  }
+
+  function updateUI() {
+    const n = selected.size;
+    document.getElementById('sel-count').textContent = n;
+    document.getElementById('btn-pdf').disabled   = n === 0;
+    document.getElementById('btn-excel').disabled = n === 0;
+
+    const chkAll = document.getElementById('chk-all');
+    chkAll.checked       = n > 0 && n === activities.length;
+    chkAll.indeterminate = n > 0 && n < activities.length;
+  }
+
+  // ── Export ─────────────────────────────────────────────────────────────
+  async function doExport(format) {
+    if (!selected.size) return;
+
+    const btnId   = format === 'pdf' ? 'btn-pdf' : 'btn-excel';
+    const btn     = document.getElementById(btnId);
+    const origTxt = btn.innerHTML;
+    btn.disabled  = true;
+    btn.innerHTML = '⏳ Generazione…';
+
+    try {
+      const res = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activity_ids: Array.from(selected), format })
+      });
+
+      if (!res.ok) {
+        let errMsg = 'Errore nella generazione del file.';
+        try { const j = await res.json(); errMsg = j.error || errMsg; } catch {}
+        alert(errMsg);
+        return;
+      }
+
+      const blob     = await res.blob();
+      const url      = URL.createObjectURL(blob);
+      const filename = format === 'pdf'
+        ? `garmin_intervalli_${selected.size}att.pdf`
+        : `garmin_intervalli_${selected.size}att.xlsx`;
+
+      const a = document.createElement('a');
+      a.href     = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+    } catch {
+      alert('Errore di rete. Riprova.');
+    } finally {
+      btn.disabled  = selected.size === 0;
+      btn.innerHTML = origTxt;
+    }
+  }
+
+  // ── Logout ─────────────────────────────────────────────────────────────
+  async function doLogout() {
+    await fetch('/api/logout', { method: 'POST' }).catch(() => {});
+    activities = [];
+    selected   = new Set();
+    hideLoginError();
+    document.getElementById('inp-password').value = '';
+    document.getElementById('inp-mfa').value      = '';
+    showView('view-login');
+  }
+
+  // ── Enter key on login ─────────────────────────────────────────────────
+  ['inp-email', 'inp-password', 'inp-count', 'inp-mfa'].forEach(id => {
+    document.getElementById(id)?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') doLogin();
+    });
+  });
+</script>
+</body>
+</html>
